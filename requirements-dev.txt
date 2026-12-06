@@ -1,0 +1,5 @@
+-r common/requirements.txt
+-r services/key_service/requirements.txt
+-r services/audit_service/requirements.txt
+-r emulators/plc/requirements.txt
+pytest==9.2.0

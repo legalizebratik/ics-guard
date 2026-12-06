@@ -1,0 +1,109 @@
+x-build: &build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  target: service
+
+x-tls: &tls
+  CA_FILE: /run/secrets/tls/ca.crt
+  TLS_CERT_FILE: /run/secrets/tls/tls.crt
+  TLS_KEY_FILE: /run/secrets/tls/tls.key
+  SERVICE_TOKEN_FILE: /run/secrets/service-token
+
+x-tls-volumes: &tls-volumes
+  - ../secrets/tls:/run/secrets/tls:ro
+  - ../secrets/service-token:/run/secrets/service-token:ro
+
+services:
+  key-service:
+    image: ics-guard/key-service:${TAG:-latest}
+    build:
+      <<: *build
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: services/key_service
+        MODULE: services.key_service
+    environment:
+      <<: *tls
+      KEYS_DIR: /run/secrets/source-keys
+      KEYS_STATE_FILE: /var/lib/key-service/rotated.json
+    volumes:
+      - ../secrets/tls:/run/secrets/tls:ro
+      - ../secrets/service-token:/run/secrets/service-token:ro
+      - ../secrets/source-keys:/run/secrets/source-keys:ro
+      - key-state:/var/lib/key-service
+    ports:
+      - 127.0.0.1:30081:8081
+    restart: unless-stopped
+
+  audit-service:
+    image: ics-guard/audit-service:${TAG:-latest}
+    build:
+      <<: *build
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: services/audit_service
+        MODULE: services.audit_service
+    environment:
+      <<: *tls
+      AUDIT_LOG_PATH: /var/lib/audit/events.jsonl
+    volumes:
+      - ../secrets/tls:/run/secrets/tls:ro
+      - ../secrets/service-token:/run/secrets/service-token:ro
+      - audit-data:/var/lib/audit
+    ports:
+      - 127.0.0.1:30082:8082
+    restart: unless-stopped
+
+  cmd-verifier:
+    image: ics-guard/cmd-verifier:${TAG:-latest}
+    build:
+      <<: *build
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: services/cmd_verifier
+        MODULE: services.cmd_verifier
+    environment:
+      <<: *tls
+      PLC_ADDR: plc-emulator:502
+      KEY_SERVICE_URL: https://key-service:8081
+      AUDIT_SERVICE_URL: https://audit-service:8082
+      FRESHNESS_WINDOW_MS: "5000"
+    volumes: *tls-volumes
+    ports:
+      - 127.0.0.1:30502:8502
+    depends_on:
+      - key-service
+      - audit-service
+      - plc-emulator
+    restart: unless-stopped
+
+  plc-emulator:
+    image: ics-guard/plc-emulator:${TAG:-latest}
+    build:
+      <<: *build
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: emulators/plc
+        MODULE: emulators.plc
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    restart: unless-stopped
+
+  cmd-signer:
+    networks:
+      default: {}
+    environment:
+      VERIFIER_ADDR: cmd-verifier:8502
+      KEY_SERVICE_URL: https://key-service:8081
+    depends_on:
+      - cmd-verifier
+
+  scada-emulator:
+    environment:
+      VERIFIER_ADDR: cmd-verifier:8502
+      PLC_ADDR: plc-emulator:502
+      AUDIT_SERVICE_URL: https://audit-service:8082
+
+volumes:
+  key-state:
+  audit-data:

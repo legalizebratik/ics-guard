@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: plc-emulator
+  namespace: plant
+  labels: &labels
+    app.kubernetes.io/name: plc-emulator
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: plc-emulator
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+        sysctls:
+          - name: net.ipv4.ip_unprivileged_port_start
+            value: "0"
+      containers:
+        - name: plc-emulator
+          image: ics-guard/plc-emulator:latest
+          imagePullPolicy: Never
+          ports:
+            - name: modbus
+              containerPort: 502
+          env:
+            - { name: PLC_LISTEN_PORT, value: "502" }
+          readinessProbe:
+            tcpSocket: { port: modbus }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: plc-emulator
+  namespace: plant
+  labels:
+    app.kubernetes.io/name: plc-emulator
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  selector:
+    app.kubernetes.io/name: plc-emulator
+  ports:
+    - name: modbus
+      port: 502
+      targetPort: modbus

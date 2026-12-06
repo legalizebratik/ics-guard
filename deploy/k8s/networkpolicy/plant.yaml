@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: plant
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: plc-modbus-from-cmd-verifier
+  namespace: plant
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: plc-emulator
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ics-guard
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cmd-verifier
+      ports:
+        - protocol: TCP
+          port: 502

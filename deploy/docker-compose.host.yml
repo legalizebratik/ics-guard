@@ -1,0 +1,91 @@
+name: ics-guard
+
+x-build: &build
+  context: ..
+  dockerfile: deploy/Dockerfile
+
+services:
+  cmd-signer:
+    image: ics-guard/cmd-signer:${TAG:-latest}
+    build:
+      <<: *build
+      target: service
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: services/cmd_signer
+        MODULE: services.cmd_signer
+    environment:
+      LISTEN_HOST: 127.0.0.1
+      LISTEN_PORT: "502"
+      SOURCE_ID: "1"
+      VERIFIER_ADDR: ${CLUSTER_HOST:-k8s.orb.local}:30502
+      KEY_SERVICE_URL: https://${CLUSTER_HOST:-k8s.orb.local}:30081
+      CA_FILE: /run/secrets/tls/ca.crt
+      SERVICE_TOKEN_FILE: /run/secrets/service-token
+      COUNTER_STATE_FILE: /var/lib/cmd-signer/counter
+      TAP_FILE: /var/lib/tap/frames.log
+    volumes:
+      - ../secrets/tls/ca.crt:/run/secrets/tls/ca.crt:ro
+      - ../secrets/service-token:/run/secrets/service-token:ro
+      - signer-state:/var/lib/cmd-signer
+      - tap:/var/lib/tap
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    networks:
+      scada-segment:
+        ipv4_address: 172.30.50.10
+    restart: unless-stopped
+
+  scada-probe:
+    profiles: [monitoring]
+    image: ics-guard/audit-service:${TAG:-latest}
+    network_mode: service:cmd-signer
+    depends_on:
+      - cmd-signer
+    entrypoint: ["python3", "/app/scada_probe.py"]
+    volumes:
+      - ../monitoring/scada_probe.py:/app/scada_probe.py:ro
+    read_only: true
+    cap_drop: [ALL]
+
+  scada-emulator:
+    image: ics-guard/scada-emulator:${TAG:-latest}
+    build:
+      <<: *build
+      target: scada
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-alt:p11}
+        APP_DIR: emulators/scada
+        MODULE: emulators.scada
+    network_mode: service:cmd-signer
+    depends_on:
+      - cmd-signer
+    command: ["operator"]
+    environment:
+      SCADA_TARGET: 127.0.0.1:502
+      POLL_INTERVAL_S: "5"
+      DEMO_STEP_S: ${DEMO_STEP_S:-0}
+      SIGNER_ADDR: 127.0.0.1:502
+      VERIFIER_ADDR: ${CLUSTER_HOST:-k8s.orb.local}:30502
+      PLC_ADDR: ${PLC_OBSERVE_ADDR:-host.docker.internal:31502}
+      AUDIT_SERVICE_URL: https://${CLUSTER_HOST:-k8s.orb.local}:30082
+      CA_FILE: /run/secrets/tls/ca.crt
+      SERVICE_TOKEN_FILE: /run/secrets/service-token
+      TAP_FILE: /var/lib/tap/frames.log
+    volumes:
+      - ../secrets/tls/ca.crt:/run/secrets/tls/ca.crt:ro
+      - ../secrets/service-token:/run/secrets/service-token:ro
+      - tap:/var/lib/tap:ro
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+networks:
+  scada-segment:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+
+volumes:
+  signer-state:
+  tap:

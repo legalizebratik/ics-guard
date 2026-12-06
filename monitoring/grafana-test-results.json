@@ -1,0 +1,200 @@
+{
+  "uid": "ics-test-results",
+  "title": "Результаты испытаний",
+  "description": "Архивный прогон 31 октября 2026 г. Данные из протоколов сценариев и журнала аудита.",
+  "tags": [
+    "ics-guard",
+    "31.10.2026"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "Europe/Moscow",
+  "refresh": "",
+  "time": {
+    "from": "2026-10-31T18:41:29Z",
+    "to": "2026-10-31T18:45:03Z"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "barchart",
+      "title": "Положение задвижки",
+      "description": "Сценарий 3. Уставка и показание регистра после каждой команды. Общий прогон 31.10.2026.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 11,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "ics-run-data"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "ics-run-data"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Этап,Значение в команде,Регистр ПЛК\nКоманда 1,63,63\nКоманда 2,25,25\nПовтор команды 1,63,25"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Восстановление управления",
+      "description": "Сценарий 8. Время от остановки активной реплики до захвата Lease и до восстановления обмена с ПЛК.",
+      "gridPos": {
+        "x": 11,
+        "y": 0,
+        "w": 13,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "ics-run-data"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "ics-run-data"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Прогон,Захват Lease,Восстановление управления\nШтатно 1,0.63,3.24\nШтатно 2,0.19,3.21\nШтатно 3,0.64,3.31\nСбой 1,0.81,4.05\nСбой 2,2.99,4.98\nСбой 3,0.67,5.85"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Время проверки команд нарушителя",
+      "description": "14 событий в порядке регистрации. Три STALE при переключении лидера исключены. Пунктир — медиана первых 1563 принятых команд (1,094 мс).",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "ics-run-data"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "ics-run-data"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Время МСК,BAD_MAC,REPLAY,STALE\n21:42:16.301,1.177,,\n21:42:16.581,,1.087,\n21:42:23.493,,,1.921\n21:42:35.276,,1.144,\n21:42:35.322,,1.145,\n21:42:35.370,,1.099,\n21:42:35.415,,1.09,\n21:42:35.462,,1.1,\n21:42:35.512,,1.1,\n21:42:35.558,,1.112,\n21:42:35.604,,1.179,\n21:42:35.648,,1.093,\n21:42:35.693,,1.137,\n21:42:36.555,,8.618,"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "decimals": 3,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "dark-purple",
+                "value": 1.094
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.9,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xTickLabelRotation": -30,
+        "stacking": "normal"
+      }
+    }
+  ]
+}

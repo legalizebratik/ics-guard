@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: key-service
+  namespace: ics-guard
+  labels: &labels
+    app.kubernetes.io/name: key-service
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: key-service
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: key-service
+          image: ics-guard/key-service:latest
+          imagePullPolicy: Never
+          ports:
+            - name: https
+              containerPort: 8081
+          env:
+            - { name: KEYS_DIR, value: /run/secrets/source-keys }
+            - { name: KEYS_STATE_FILE, value: /var/lib/key-service/rotated.json }
+            - { name: SERVICE_TOKEN_FILE, value: /run/secrets/service-token/token }
+            - { name: TLS_CERT_FILE, value: /run/secrets/tls/tls.crt }
+            - { name: TLS_KEY_FILE, value: /run/secrets/tls/tls.key }
+          readinessProbe:
+            httpGet: { path: /healthz, port: https, scheme: HTTPS }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: https, scheme: HTTPS }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: source-keys, mountPath: /run/secrets/source-keys, readOnly: true }
+            - { name: service-token, mountPath: /run/secrets/service-token, readOnly: true }
+            - { name: tls, mountPath: /run/secrets/tls, readOnly: true }
+            - { name: state, mountPath: /var/lib/key-service }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: source-keys
+          secret: { secretName: source-keys, defaultMode: 0440 }
+        - name: service-token
+          secret: { secretName: service-token, defaultMode: 0440 }
+        - name: tls
+          secret: { secretName: tls, defaultMode: 0440 }
+        - name: state
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: key-service
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: key-service
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: key-service
+  ports:
+    - name: https
+      port: 8081
+      targetPort: https
+      nodePort: 30081

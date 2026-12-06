@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cmd-verifier
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+automountServiceAccountToken: false
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: cmd-verifier-leader
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+spec: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cmd-verifier-leader-election
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [cmd-verifier-leader]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cmd-verifier-leader-election
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cmd-verifier-leader-election
+subjects:
+  - kind: ServiceAccount
+    name: cmd-verifier
+    namespace: ics-guard
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cmd-verifier
+  namespace: ics-guard
+  labels: &labels
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cmd-verifier
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: cmd-verifier
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cmd-verifier
+          image: ics-guard/cmd-verifier:latest
+          imagePullPolicy: Never
+          ports:
+            - name: secure-cmd
+              containerPort: 8502
+          env:
+            - { name: PLC_ADDR, value: "plc-emulator.plant.svc.cluster.local:502" }
+            - { name: KEY_SERVICE_URL, value: "https://key-service.ics-guard.svc:8081" }
+            - { name: AUDIT_SERVICE_URL, value: "https://audit-service.ics-guard.svc:8082" }
+            - { name: FRESHNESS_WINDOW_MS, value: "5000" }
+            - { name: KEY_CACHE_TTL_S, value: "10" }
+            - { name: MAX_CLOCK_SKEW_MS, value: "1000" }
+            - { name: LEADER_ELECTION, value: "1" }
+            - { name: LEASE_NAME, value: cmd-verifier-leader }
+            - { name: LEASE_DURATION_S, value: "3" }
+            - { name: LEASE_RENEW_DEADLINE_S, value: "2" }
+            - { name: LEASE_RETRY_S, value: "0.5" }
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: { fieldPath: metadata.namespace }
+            - { name: CA_FILE, value: /run/secrets/tls/ca.crt }
+            - { name: SERVICE_TOKEN_FILE, value: /run/secrets/service-token/token }
+          readinessProbe:
+            tcpSocket: { port: secure-cmd }
+            periodSeconds: 1
+            failureThreshold: 1
+            successThreshold: 1
+            timeoutSeconds: 1
+          livenessProbe:
+            exec:
+              command: [python3, -c, "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/heartbeat') > 15)"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: service-token, mountPath: /run/secrets/service-token, readOnly: true }
+            - { name: tls, mountPath: /run/secrets/tls, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: service-token
+          secret: { secretName: service-token, defaultMode: 0440 }
+        - name: tls
+          secret:
+            secretName: tls
+            defaultMode: 0440
+            items:
+              - { key: ca.crt, path: ca.crt }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cmd-verifier
+  namespace: ics-guard
+  labels:
+    app.kubernetes.io/name: cmd-verifier
+    app.kubernetes.io/part-of: ics-guard
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: cmd-verifier
+  ports:
+    - name: secure-cmd
+      port: 8502
+      targetPort: secure-cmd
+      nodePort: 30502

@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+secrets/
+*.key
+*.pem
+*.crt
+deploy/k8s/**/secret-*.yaml
+!deploy/k8s/**/secret-*.template.yaml
+.run/
+.DS_Store

@@ -1,0 +1,10 @@
+.git
+.venv
+.run
+.pytest_cache
+**/__pycache__
+secrets
+docs
+deploy/k8s
+monitoring
+*.md
